@@ -11,6 +11,9 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
 server:
   port: ${PORT:8080}
   shutdown: graceful
@@ -29,3 +32,4 @@ springdoc:
     path: /api-docs
   swagger-ui:
     path: /swagger-ui
+    url: /openapi/konflux-v1.yaml
