@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: Konflux API
+  version: 1.0.0
+  description: Initial REST contract for the Expo client. Authentication is Clerk bearer JWT; endpoint implementation is delivered in later milestones.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - clerkBearer: []
+paths:
+  /me:
+    get:
+      operationId: getCurrentUser
+      responses:
+        '200': { description: Current backend user profile }
+        '401': { $ref: '#/components/responses/Problem' }
+  /groups:
+    get:
+      operationId: listGroups
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: Groups the authenticated user belongs to }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createGroup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, availabilityVisibility]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                availabilityVisibility: { $ref: '#/components/schemas/AvailabilityVisibility' }
+      responses:
+        '201': { description: Group, owner membership, and invite created }
+        '400': { $ref: '#/components/responses/Problem' }
+  /groups/{groupId}:
+    parameters:
+      - { $ref: '#/components/parameters/GroupId' }
+    get:
+      operationId: getGroup
+      responses:
+        '200': { description: Group detail visible to a member }
+        '404': { $ref: '#/components/responses/Problem' }
+  /groups/{groupId}/invites:
+    parameters:
+      - { $ref: '#/components/parameters/GroupId' }
+    post:
+      operationId: createGroupInvite
+      responses:
+        '201': { description: Invite code returned once; only its hash is persisted }
+        '403': { $ref: '#/components/responses/Problem' }
+  /group-memberships:
+    post:
+      operationId: joinGroup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inviteCode, availabilityVisibility]
+              properties:
+                inviteCode: { type: string }
+                availabilityVisibility: { $ref: '#/components/schemas/AvailabilityVisibility' }
+      responses:
+        '201': { description: Membership created }
+        '409': { $ref: '#/components/responses/Problem' }
+  /groups/{groupId}/plan-candidates:
+    parameters:
+      - { $ref: '#/components/parameters/GroupId' }
+    post:
+      operationId: calculatePlanCandidates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, durationMinutes, fromDate, toDate]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                durationMinutes: { type: integer, minimum: 1, maximum: 10080 }
+                fromDate: { type: string, format: date }
+                toDate: { type: string, format: date }
+      responses:
+        '200': { description: Candidate times and availability counts without private schedule details }
+  /groups/{groupId}/plans:
+    parameters:
+      - { $ref: '#/components/parameters/GroupId' }
+    get:
+      operationId: listGroupPlans
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, voting, confirmed, cancelled] }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: Plans in the group }
+    post:
+      operationId: createPlan
+      responses:
+        '201': { description: Plan created with participant snapshot and proposer availability response }
+  /plans/{planId}:
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getPlanResults
+      responses:
+        '200': { description: Plan, slots, aggregate vote counts, and response progress; individual votes are private }
+        '404': { $ref: '#/components/responses/Problem' }
+  /plans/{planId}/responses/me:
+    put:
+      operationId: replaceMyPlanResponse
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [availableSlotIds]
+              properties:
+                availableSlotIds:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200': { description: Vote response replaced; an empty array means none of the slots work }
+        '403': { $ref: '#/components/responses/Problem' }
+  /plans/{planId}/confirmation:
+    post:
+      operationId: confirmPlanSlot
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId]
+              properties:
+                slotId: { type: string, format: uuid }
+      responses:
+        '200': { description: Creator confirms a slot with at least one valid vote }
+        '409': { $ref: '#/components/responses/Problem' }
+  /calendar-items:
+    get:
+      operationId: getCalendarItems
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200': { description: Personal events and confirmed plan slots in range }
+  /calendar-events:
+    post:
+      operationId: createCalendarEvent
+      responses:
+        '201': { description: Personal calendar event created }
+  /todos:
+    get:
+      operationId: listTodos
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: Owned tasks plus shared tasks allowed by visibility }
+    post:
+      operationId: createTodo
+      responses:
+        '201': { description: Independent personal to-do created }
+components:
+  securitySchemes:
+    clerkBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  schemas:
+    AvailabilityVisibility:
+      type: string
+      enum: [hidden, busy_only, titles, full]
+    TodoVisibility:
+      type: string
+      enum: [hidden, titleOnly, public]
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+  responses:
+    Problem:
+      description: RFC 9457 Problem Details response
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

@@ -9,6 +9,11 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
 server:
   port: ${PORT:8080}
   shutdown: graceful
@@ -22,3 +27,9 @@ management:
       probes:
         enabled: true
       show-details: never
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui
+    url: /openapi/konflux-v1.yaml
