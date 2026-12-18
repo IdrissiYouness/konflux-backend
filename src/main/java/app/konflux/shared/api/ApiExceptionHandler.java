@@ -8,6 +8,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -21,6 +22,15 @@ public class ApiExceptionHandler {
                         error.getDefaultMessage() == null ? "Invalid value" : error.getDefaultMessage()))
                 .toList();
         problem.setProperty("errors", errors);
+        return problem;
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ProblemDetail handleStatus(ResponseStatusException exception) {
+        var status = HttpStatus.valueOf(exception.getStatusCode().value());
+        var problem = ProblemDetail.forStatusAndDetail(status, exception.getReason() == null ? status.getReasonPhrase() : exception.getReason());
+        problem.setType(URI.create("https://konflux.app/problems/" + status.value()));
+        problem.setTitle(status.getReasonPhrase());
         return problem;
     }
 

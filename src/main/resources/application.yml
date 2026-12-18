@@ -14,6 +14,12 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${CLERK_ISSUER}
+          jwk-set-uri: ${CLERK_JWKS_URL}
 server:
   port: ${PORT:8080}
   shutdown: graceful
@@ -33,3 +39,6 @@ springdoc:
   swagger-ui:
     path: /swagger-ui
     url: /openapi/konflux-v1.yaml
+app:
+  clerk:
+    audience: ${CLERK_AUDIENCE:}
