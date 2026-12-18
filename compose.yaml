@@ -26,6 +26,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-konflux}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-konflux}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-konflux_local_dev_only}
+      CLERK_ISSUER: ${CLERK_ISSUER:?Set CLERK_ISSUER in .env}
+      CLERK_JWKS_URL: ${CLERK_JWKS_URL:?Set CLERK_JWKS_URL in .env}
+      CLERK_AUDIENCE: ${CLERK_AUDIENCE:-}
     ports:
       - "${API_PORT:-8080}:8080"
     healthcheck:

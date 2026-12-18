@@ -37,5 +37,8 @@ jobs:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/konflux_test
           SPRING_DATASOURCE_USERNAME: konflux
           SPRING_DATASOURCE_PASSWORD: konflux_test
+          CLERK_ISSUER: https://ci-placeholder.clerk.accounts.dev
+          CLERK_JWKS_URL: https://ci-placeholder.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_AUDIENCE: ''
       - name: Build Docker image
         run: docker build --tag konflux-backend:${{ github.sha }} .
