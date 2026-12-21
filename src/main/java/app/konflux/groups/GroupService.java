@@ -35,21 +35,43 @@ public class GroupService {
     @Transactional(readOnly = true)
     public List<GroupSummary> list(CurrentUser user) {
         return jdbc.query("""
-                SELECT g.id, g.name, m.role, m.availability_visibility, g.created_at
+                SELECT g.id, g.name, m.role, m.availability_visibility, g.created_at,
+                       (SELECT count(*) FROM group_memberships mc WHERE mc.group_id = g.id) AS member_count,
+                       (SELECT count(*) FROM group_plans p
+                         WHERE p.group_id = g.id AND p.status = 'voting'
+                           AND EXISTS (SELECT 1 FROM plan_participants pp WHERE pp.plan_id = p.id AND pp.user_id = m.user_id)
+                           AND NOT EXISTS (SELECT 1 FROM plan_responses pr WHERE pr.plan_id = p.id AND pr.user_id = m.user_id)) AS pending_plan_count,
+                       (SELECT s.starts_at FROM group_plans p JOIN plan_slots s
+                            ON s.plan_id = p.id AND s.id = p.confirmed_slot_id
+                         WHERE p.group_id = g.id AND p.status = 'confirmed' AND s.starts_at >= now()
+                         ORDER BY s.starts_at LIMIT 1) AS next_confirmed_plan_starts_at
                 FROM groups g JOIN group_memberships m ON m.group_id=g.id
                 WHERE m.user_id=? ORDER BY g.created_at DESC, g.id
                 """, (rs, row) -> new GroupSummary(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("role"),
-                rs.getString("availability_visibility"), rs.getTimestamp("created_at").toInstant()), user.id());
+                rs.getString("availability_visibility"), rs.getTimestamp("created_at").toInstant(),
+                rs.getInt("member_count"), rs.getInt("pending_plan_count"),
+                rs.getTimestamp("next_confirmed_plan_starts_at") == null ? null : rs.getTimestamp("next_confirmed_plan_starts_at").toInstant()), user.id());
     }
 
     @Transactional(readOnly = true)
     public GroupDetail get(UUID groupId, CurrentUser user) {
         GroupSummary group = jdbc.query("""
-                SELECT g.id, g.name, m.role, m.availability_visibility, g.created_at
+                SELECT g.id, g.name, m.role, m.availability_visibility, g.created_at,
+                       (SELECT count(*) FROM group_memberships mc WHERE mc.group_id = g.id) AS member_count,
+                       (SELECT count(*) FROM group_plans p
+                         WHERE p.group_id = g.id AND p.status = 'voting'
+                           AND EXISTS (SELECT 1 FROM plan_participants pp WHERE pp.plan_id = p.id AND pp.user_id = m.user_id)
+                           AND NOT EXISTS (SELECT 1 FROM plan_responses pr WHERE pr.plan_id = p.id AND pr.user_id = m.user_id)) AS pending_plan_count,
+                       (SELECT s.starts_at FROM group_plans p JOIN plan_slots s
+                            ON s.plan_id = p.id AND s.id = p.confirmed_slot_id
+                         WHERE p.group_id = g.id AND p.status = 'confirmed' AND s.starts_at >= now()
+                         ORDER BY s.starts_at LIMIT 1) AS next_confirmed_plan_starts_at
                 FROM groups g JOIN group_memberships m ON m.group_id=g.id
                 WHERE g.id=? AND m.user_id=?
                 """, (rs, row) -> new GroupSummary(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("role"),
-                rs.getString("availability_visibility"), rs.getTimestamp("created_at").toInstant()), groupId, user.id())
+                rs.getString("availability_visibility"), rs.getTimestamp("created_at").toInstant(),
+                rs.getInt("member_count"), rs.getInt("pending_plan_count"),
+                rs.getTimestamp("next_confirmed_plan_starts_at") == null ? null : rs.getTimestamp("next_confirmed_plan_starts_at").toInstant()), groupId, user.id())
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Group not found"));
         List<MemberSummary> members = jdbc.query("""
                 SELECT u.id, u.display_name, u.avatar_url, m.availability_visibility, m.joined_at
@@ -57,7 +79,8 @@ public class GroupService {
                 WHERE m.group_id=? ORDER BY m.joined_at, u.id
                 """, (rs, row) -> new MemberSummary(rs.getObject("id", UUID.class), rs.getString("display_name"),
                 rs.getString("avatar_url"), rs.getString("availability_visibility"), rs.getTimestamp("joined_at").toInstant()), groupId);
-        return new GroupDetail(group.id(), group.name(), group.role(), group.availabilityVisibility(), group.createdAt(), members);
+        return new GroupDetail(group.id(), group.name(), group.role(), group.availabilityVisibility(), group.createdAt(),
+                group.memberCount(), group.pendingPlanCount(), group.nextConfirmedPlanStartsAt(), members);
     }
 
     @Transactional

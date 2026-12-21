@@ -13,8 +13,10 @@ public final class GroupDtos {
             @Pattern(regexp = "hidden|busy_only|titles|full") String availabilityVisibility) {}
     public record JoinGroupRequest(@NotBlank String inviteCode,
             @Pattern(regexp = "hidden|busy_only|titles|full") String availabilityVisibility) {}
-    public record GroupSummary(UUID id, String name, String role, String availabilityVisibility, Instant createdAt) {}
-    public record GroupDetail(UUID id, String name, String role, String availabilityVisibility, Instant createdAt, List<MemberSummary> members) {}
+    public record GroupSummary(UUID id, String name, String role, String availabilityVisibility, Instant createdAt,
+            int memberCount, int pendingPlanCount, Instant nextConfirmedPlanStartsAt) {}
+    public record GroupDetail(UUID id, String name, String role, String availabilityVisibility, Instant createdAt,
+            int memberCount, int pendingPlanCount, Instant nextConfirmedPlanStartsAt, List<MemberSummary> members) {}
     public record CreatedGroupResponse(GroupDetail group, InviteResponse invite) {}
     public record MemberSummary(UUID id, String displayName, String avatarUrl, String availabilityVisibility, Instant joinedAt) {}
     public record InviteResponse(UUID id, UUID groupId, String inviteCode, Instant expiresAt) {}

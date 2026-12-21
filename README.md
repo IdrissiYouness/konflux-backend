@@ -20,6 +20,8 @@ Spring Boot REST API for Konflux. Read the accepted [architecture ADR](docs/adr/
 5. Check service state: `docker compose ps`; both `api` and `db` should show healthy.
 6. Stop services with `docker compose down`. Use `docker compose down -v` only to delete local database data.
 
+Run the backend integration tests against the Compose PostgreSQL service with `docker compose --profile test run --rm test`. This builds the Maven stage and runs `mvn verify`; it does not run Clerk network calls.
+
 ## Clerk development setup
 
 Create a Clerk application and enable the sign-in methods you want to test. No Clerk secret key or signing key is needed by this backend: it verifies session JWTs using the instance's public JWKS endpoint.
@@ -29,4 +31,17 @@ Create a Clerk application and enable the sign-in methods you want to test. No C
 3. Leave `CLERK_AUDIENCE` empty for the default Clerk session token. Only set it if you later configure a matching `aud` claim in Clerk.
 4. Restart with `docker compose up --build`.
 
-Do not paste or commit Clerk secret keys, session tokens, or private signing keys. Expo sign-in UI and its publishable key are configured in the mobile app in a later integration milestone. The API currently exposes `/api/v1/me` and the group/invite endpoints; all except health and documentation require `Authorization: Bearer <Clerk session token>`.
+Do not paste or commit Clerk secret keys, session tokens, or private signing keys. The API exposes `/api/v1/me`, group/invite, weekly availability, and plan lifecycle endpoints; all except health and documentation require `Authorization: Bearer <Clerk session token>`.
+
+## Availability and plans
+
+- `GET/PUT /api/v1/me/availability/weekly-blocks` reads or replaces the caller's recurring busy blocks and IANA time zone.
+- `POST /api/v1/groups/{groupId}/plan-candidates` returns at most ten candidate intervals, ranked by aggregate availability. It uses 60-minute candidate steps between 09:00 and 22:00 in the creator's time zone. A member using `hidden` is counted unavailable. Event details and member identities are not returned.
+- `POST/GET /api/v1/groups/{groupId}/plans` creates and lists group plans. Creation snapshots current memberships and records the creator as available for every proposed slot. Listing is bounded and cursor-paginated.
+- `GET /api/v1/plans/{planId}` returns vote totals and response progress, plus only the signed-in member's own selected slots.
+- `PUT /api/v1/plans/{planId}/responses/me` replaces the current member's response. An empty list records that none of the offered slots works.
+- `POST /api/v1/plans/{planId}/confirmation` lets the creator confirm a slot with at least one vote. Confirmation updates the plan state once. Calendar read integration is in the next backend milestone.
+
+Set a member's `timeZone` with the weekly blocks request, for example `Africa/Casablanca`. Weekday numbers use ISO order: Monday `1` through Sunday `7`. Weekly blocks for one day must not overlap.
+
+The integration test `PlanLifecycleIntegrationTest` covers event and weekly conflicts, hidden-member handling, participant snapshots, voting, and creator confirmation. CI runs it against PostgreSQL 18.

@@ -37,5 +37,21 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: build
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-konflux}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-konflux}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-konflux_local_dev_only}
+      CLERK_ISSUER: ${CLERK_ISSUER:?Set CLERK_ISSUER in .env}
+      CLERK_JWKS_URL: ${CLERK_JWKS_URL:?Set CLERK_JWKS_URL in .env}
+      CLERK_AUDIENCE: ${CLERK_AUDIENCE:-}
+    command: ["mvn", "-B", "-ntp", "verify"]
 volumes:
   postgres-data:
