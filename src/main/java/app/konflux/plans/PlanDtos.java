@@ -46,6 +46,8 @@ public final class PlanDtos {
             int participantCount,
             int responseCount,
             boolean currentUserIsParticipant,
+            boolean currentUserIsCreator,
+            boolean currentUserHasResponded,
             List<UUID> currentUserAvailableSlotIds,
             UUID confirmedSlotId,
             Instant createdAt) {}

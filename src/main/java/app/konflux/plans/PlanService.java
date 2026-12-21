@@ -213,12 +213,15 @@ public class PlanService {
                 rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant(), rs.getInt("vote_count")), planId);
         Integer participantCount = jdbc.queryForObject("SELECT count(*) FROM plan_participants WHERE plan_id = ?", Integer.class, planId);
         Integer responseCount = jdbc.queryForObject("SELECT count(*) FROM plan_responses WHERE plan_id = ?", Integer.class, planId);
+        boolean hasResponded = jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM plan_responses WHERE plan_id = ? AND user_id = ?)",
+                Boolean.class, planId, currentUserId);
         List<UUID> currentVotes = participant ? jdbc.query("""
                 SELECT slot_id FROM plan_response_slots WHERE plan_id = ? AND user_id = ? ORDER BY slot_id
                 """, (rs, row) -> rs.getObject("slot_id", UUID.class), planId, currentUserId) : List.of();
         return new PlanDetail(plan.id(), plan.groupId(), plan.createdBy(), plan.title(), plan.durationMinutes(),
                 plan.searchFrom(), plan.searchUntil(), plan.status(), slots, participantCount == null ? 0 : participantCount,
-                responseCount == null ? 0 : responseCount, participant, currentVotes, plan.confirmedSlotId(), plan.createdAt());
+                responseCount == null ? 0 : responseCount, participant, plan.createdBy().equals(currentUserId),
+                hasResponded, currentVotes, plan.confirmedSlotId(), plan.createdAt());
     }
 
     private PlanRow lockPlan(UUID planId) {

@@ -87,6 +87,8 @@ class PlanLifecycleIntegrationTest {
         assertThat(secondPlan.id()).isNotEqualTo(createdPlan.id());
         assertThat(createdPlan.participantCount()).isEqualTo(2);
         assertThat(createdPlan.responseCount()).isEqualTo(1);
+        assertThat(createdPlan.currentUserIsCreator()).isTrue();
+        assertThat(createdPlan.currentUserHasResponded()).isTrue();
         assertThat(createdPlan.slots().getFirst().voteCount()).isEqualTo(1);
         PlanDetail noCreatorVotes = plans.replaceResponse(createdPlan.id(), creator, new ReplaceResponseRequest(List.of()));
         assertThat(noCreatorVotes.responseCount()).isEqualTo(1);
@@ -100,6 +102,7 @@ class PlanLifecycleIntegrationTest {
 
         groups.join(new JoinGroupRequest(created.invite().inviteCode(), "busy_only"), lateMember);
         assertThat(plans.get(createdPlan.id(), lateMember).currentUserIsParticipant()).isFalse();
+        assertThat(plans.get(createdPlan.id(), lateMember).currentUserHasResponded()).isFalse();
         assertThatThrownBy(() -> plans.replaceResponse(createdPlan.id(), lateMember,
                 new ReplaceResponseRequest(List.of(createdPlan.slots().getFirst().id()))))
                 .isInstanceOf(ResponseStatusException.class)
@@ -108,6 +111,8 @@ class PlanLifecycleIntegrationTest {
         PlanDetail voted = plans.replaceResponse(createdPlan.id(), member,
                 new ReplaceResponseRequest(List.of(createdPlan.slots().getFirst().id())));
         assertThat(voted.responseCount()).isEqualTo(2);
+        assertThat(voted.currentUserIsCreator()).isFalse();
+        assertThat(voted.currentUserHasResponded()).isTrue();
         assertThat(voted.slots().getFirst().voteCount()).isEqualTo(2);
         assertThatThrownBy(() -> plans.confirm(createdPlan.id(), member,
                 new ConfirmPlanRequest(createdPlan.slots().getFirst().id())))
