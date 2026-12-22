@@ -276,24 +276,137 @@ paths:
           required: true
           schema: { type: string, format: date-time }
       responses:
-        '200': { description: Personal events and confirmed plan slots in range }
+        '200':
+          description: Caller-owned events and confirmed slots from groups the caller belongs to; intervals overlapping the range are included
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarItemsResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
   /calendar-events:
     post:
       operationId: createCalendarEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarEventWrite' }
       responses:
-        '201': { description: Personal calendar event created }
+        '201':
+          description: Caller-owned event created
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /calendar-events/{eventId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCalendarEvent
+      responses:
+        '200':
+          description: Caller-owned event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateCalendarEvent
+      description: Updates the caller-owned event fields; send details as null to clear it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarEventWrite' }
+      responses:
+        '200':
+          description: Caller-owned event replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteCalendarEvent
+      responses:
+        '204': { description: Caller-owned event deleted }
+        '404': { $ref: '#/components/responses/Problem' }
   /todos:
     get:
       operationId: listTodos
       parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, open, completed], default: all }
         - { $ref: '#/components/parameters/Cursor' }
         - { $ref: '#/components/parameters/Limit' }
       responses:
-        '200': { description: Owned tasks plus shared tasks allowed by visibility }
+        '200':
+          description: Owned tasks and group-shared tasks permitted by visibility; titleOnly shared tasks omit due date and completion state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodoPage' }
+        '400': { $ref: '#/components/responses/Problem' }
     post:
       operationId: createTodo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, visibility]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                dueDate: { type: [string, 'null'], format: date }
+                visibility: { $ref: '#/components/schemas/TodoVisibility' }
       responses:
-        '201': { description: Independent personal to-do created }
+        '201':
+          description: Caller-owned, independent to-do created
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodoItem' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /todos/{todoId}:
+    parameters:
+      - name: todoId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateTodo
+      description: Replaces the caller-owned task fields. Send dueDate as null to clear it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, visibility, isCompleted]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                dueDate: { type: [string, 'null'], format: date }
+                visibility: { $ref: '#/components/schemas/TodoVisibility' }
+                isCompleted: { type: boolean }
+      responses:
+        '200':
+          description: Updated caller-owned to-do
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodoItem' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteTodo
+      responses:
+        '204': { description: Caller-owned to-do deleted }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     clerkBearer:
@@ -373,6 +486,62 @@ components:
     TodoVisibility:
       type: string
       enum: [hidden, titleOnly, public]
+    CalendarEventWrite:
+      type: object
+      required: [title, startsAt, endsAt, blocksAvailability]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        details: { type: [string, 'null'], maxLength: 4000 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        blocksAvailability: { type: boolean }
+    CalendarEvent:
+      allOf:
+        - { $ref: '#/components/schemas/CalendarEventWrite' }
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    CalendarItem:
+      type: object
+      required: [id, sourceType, sourceId, title, startsAt, endsAt, blocksAvailability]
+      properties:
+        id: { type: string, format: uuid }
+        sourceType: { type: string, enum: [event, confirmed_plan] }
+        sourceId: { type: string, format: uuid }
+        groupId: { type: [string, 'null'], format: uuid }
+        title: { type: string }
+        details: { type: [string, 'null'] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        blocksAvailability: { type: boolean }
+    CalendarItemsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CalendarItem' }
+    TodoItem:
+      type: object
+      required: [id, title, dueDate, isCompleted, visibility, isOwner]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        dueDate: { type: [string, 'null'], format: date }
+        isCompleted: { type: [boolean, 'null'], description: Null for shared titleOnly tasks }
+        visibility: { $ref: '#/components/schemas/TodoVisibility' }
+        isOwner: { type: boolean }
+    TodoPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TodoItem' }
+        nextCursor: { type: [string, 'null'] }
     WeeklyBlockInput:
       type: object
       required: [weekday, startsAtMinute, endsAtMinute]
@@ -427,7 +596,7 @@ components:
             voteCount: { type: integer, minimum: 0 }
     PlanDetail:
       type: object
-      required: [id, groupId, createdBy, title, durationMinutes, searchFrom, searchUntil, status, slots, participantCount, responseCount, currentUserIsParticipant, currentUserAvailableSlotIds, createdAt]
+      required: [id, groupId, createdBy, title, durationMinutes, searchFrom, searchUntil, status, slots, participantCount, responseCount, currentUserIsParticipant, currentUserIsCreator, currentUserHasResponded, currentUserAvailableSlotIds, createdAt]
       properties:
         id: { type: string, format: uuid }
         groupId: { type: string, format: uuid }
@@ -443,6 +612,8 @@ components:
         participantCount: { type: integer }
         responseCount: { type: integer }
         currentUserIsParticipant: { type: boolean }
+        currentUserIsCreator: { type: boolean }
+        currentUserHasResponded: { type: boolean }
         currentUserAvailableSlotIds:
           type: array
           description: Current caller's own choices only. Other members' choices remain private.

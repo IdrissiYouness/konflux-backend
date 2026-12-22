@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Konflux API
   version: 1.0.0
-  description: Initial REST contract for the Expo client. Authentication is Clerk bearer JWT; endpoint implementation is delivered in later milestones.
+  description: REST contract for the Expo client. Authentication is a Clerk bearer JWT.
 servers:
   - url: http://localhost:8080/api/v1
 security:
@@ -21,7 +21,13 @@ paths:
         - { $ref: '#/components/parameters/Cursor' }
         - { $ref: '#/components/parameters/Limit' }
       responses:
-        '200': { description: Groups the authenticated user belongs to }
+        '200':
+          description: Groups the authenticated user belongs to
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GroupSummary' }
         '401': { $ref: '#/components/responses/Problem' }
     post:
       operationId: createGroup
@@ -36,7 +42,11 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 availabilityVisibility: { $ref: '#/components/schemas/AvailabilityVisibility' }
       responses:
-        '201': { description: Group, owner membership, and invite created }
+        '201':
+          description: Group, owner membership, and invite created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedGroup' }
         '400': { $ref: '#/components/responses/Problem' }
   /groups/{groupId}:
     parameters:
@@ -44,7 +54,11 @@ paths:
     get:
       operationId: getGroup
       responses:
-        '200': { description: Group detail visible to a member }
+        '200':
+          description: Group detail visible to a member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupDetail' }
         '404': { $ref: '#/components/responses/Problem' }
   /groups/{groupId}/invites:
     parameters:
@@ -52,7 +66,11 @@ paths:
     post:
       operationId: createGroupInvite
       responses:
-        '201': { description: Invite code returned once; only its hash is persisted }
+        '201':
+          description: Invite code returned once; only its hash is persisted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupInvite' }
         '403': { $ref: '#/components/responses/Problem' }
   /group-memberships:
     post:
@@ -68,7 +86,11 @@ paths:
                 inviteCode: { type: string }
                 availabilityVisibility: { $ref: '#/components/schemas/AvailabilityVisibility' }
       responses:
-        '201': { description: Membership created }
+        '201':
+          description: Membership created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupMembership' }
         '409': { $ref: '#/components/responses/Problem' }
   /groups/{groupId}/plan-candidates:
     parameters:
@@ -84,11 +106,48 @@ paths:
               required: [title, durationMinutes, fromDate, toDate]
               properties:
                 title: { type: string, minLength: 1, maxLength: 200 }
-                durationMinutes: { type: integer, minimum: 1, maximum: 10080 }
+                durationMinutes: { type: integer, minimum: 30, maximum: 720 }
                 fromDate: { type: string, format: date }
                 toDate: { type: string, format: date }
       responses:
-        '200': { description: Candidate times and availability counts without private schedule details }
+        '200':
+          description: Candidate times and aggregate availability counts; private schedule details and member identities are not returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CandidateResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /me/availability/weekly-blocks:
+    get:
+      operationId: getMyWeeklyBusyBlocks
+      responses:
+        '200':
+          description: Caller-owned recurring busy blocks and their IANA time zone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeeklyBlocksResponse' }
+    put:
+      operationId: replaceMyWeeklyBusyBlocks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timeZone, blocks]
+              properties:
+                timeZone: { type: string, example: Africa/Casablanca }
+                blocks:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/WeeklyBlockInput' }
+      responses:
+        '200':
+          description: Complete replacement of the caller's weekly busy blocks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeeklyBlocksResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
   /groups/{groupId}/plans:
     parameters:
       - { $ref: '#/components/parameters/GroupId' }
@@ -101,11 +160,39 @@ paths:
         - { $ref: '#/components/parameters/Cursor' }
         - { $ref: '#/components/parameters/Limit' }
       responses:
-        '200': { description: Plans in the group }
+        '200':
+          description: Bounded list of plans in the group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanPage' }
     post:
       operationId: createPlan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, durationMinutes, searchFrom, searchUntil, slots]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                durationMinutes: { type: integer, minimum: 30, maximum: 720 }
+                searchFrom: { type: string, format: date }
+                searchUntil: { type: string, format: date }
+                slots:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { $ref: '#/components/schemas/PlanSlotInput' }
       responses:
-        '201': { description: Plan created with participant snapshot and proposer availability response }
+        '201':
+          description: Plan created with a participant snapshot and the creator's response for every offered slot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /plans/{planId}:
     parameters:
       - name: planId
@@ -115,7 +202,12 @@ paths:
     get:
       operationId: getPlanResults
       responses:
-        '200': { description: Plan, slots, aggregate vote counts, and response progress; individual votes are private }
+        '200':
+          description: Plan, slots, aggregate vote counts, and response progress; only the caller's own selections are returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanDetail' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /plans/{planId}/responses/me:
     put:
@@ -137,8 +229,14 @@ paths:
                   type: array
                   items: { type: string, format: uuid }
       responses:
-        '200': { description: Vote response replaced; an empty array means none of the slots work }
+        '200':
+          description: Vote response replaced; an empty array records that none of the slots work
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /plans/{planId}/confirmation:
     post:
       operationId: confirmPlanSlot
@@ -157,7 +255,13 @@ paths:
               properties:
                 slotId: { type: string, format: uuid }
       responses:
-        '200': { description: Creator confirms a slot with at least one valid vote }
+        '200':
+          description: Creator confirms a slot with at least one valid vote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanDetail' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
   /calendar-items:
     get:
@@ -172,24 +276,137 @@ paths:
           required: true
           schema: { type: string, format: date-time }
       responses:
-        '200': { description: Personal events and confirmed plan slots in range }
+        '200':
+          description: Caller-owned events and confirmed slots from groups the caller belongs to; intervals overlapping the range are included
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarItemsResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
   /calendar-events:
     post:
       operationId: createCalendarEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarEventWrite' }
       responses:
-        '201': { description: Personal calendar event created }
+        '201':
+          description: Caller-owned event created
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /calendar-events/{eventId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCalendarEvent
+      responses:
+        '200':
+          description: Caller-owned event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateCalendarEvent
+      description: Updates the caller-owned event fields; send details as null to clear it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarEventWrite' }
+      responses:
+        '200':
+          description: Caller-owned event replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteCalendarEvent
+      responses:
+        '204': { description: Caller-owned event deleted }
+        '404': { $ref: '#/components/responses/Problem' }
   /todos:
     get:
       operationId: listTodos
       parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, open, completed], default: all }
         - { $ref: '#/components/parameters/Cursor' }
         - { $ref: '#/components/parameters/Limit' }
       responses:
-        '200': { description: Owned tasks plus shared tasks allowed by visibility }
+        '200':
+          description: Owned tasks and group-shared tasks permitted by visibility; titleOnly shared tasks omit due date and completion state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodoPage' }
+        '400': { $ref: '#/components/responses/Problem' }
     post:
       operationId: createTodo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, visibility]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                dueDate: { type: [string, 'null'], format: date }
+                visibility: { $ref: '#/components/schemas/TodoVisibility' }
       responses:
-        '201': { description: Independent personal to-do created }
+        '201':
+          description: Caller-owned, independent to-do created
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodoItem' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /todos/{todoId}:
+    parameters:
+      - name: todoId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateTodo
+      description: Replaces the caller-owned task fields. Send dueDate as null to clear it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, visibility, isCompleted]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                dueDate: { type: [string, 'null'], format: date }
+                visibility: { $ref: '#/components/schemas/TodoVisibility' }
+                isCompleted: { type: boolean }
+      responses:
+        '200':
+          description: Updated caller-owned to-do
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TodoItem' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteTodo
+      responses:
+        '204': { description: Caller-owned to-do deleted }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     clerkBearer:
@@ -214,9 +431,220 @@ components:
     AvailabilityVisibility:
       type: string
       enum: [hidden, busy_only, titles, full]
+    GroupSummary:
+      type: object
+      required: [id, name, role, availabilityVisibility, createdAt, memberCount, pendingPlanCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [owner, member] }
+        availabilityVisibility: { $ref: '#/components/schemas/AvailabilityVisibility' }
+        createdAt: { type: string, format: date-time }
+        memberCount: { type: integer, minimum: 1 }
+        pendingPlanCount: { type: integer, minimum: 0 }
+        nextConfirmedPlanStartsAt: { type: [string, 'null'], format: date-time }
+    MemberSummary:
+      type: object
+      required: [id, displayName, availabilityVisibility, joinedAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        avatarUrl: { type: [string, 'null'], format: uri }
+        availabilityVisibility: { $ref: '#/components/schemas/AvailabilityVisibility' }
+        joinedAt: { type: string, format: date-time }
+    GroupDetail:
+      allOf:
+        - { $ref: '#/components/schemas/GroupSummary' }
+        - type: object
+          required: [members]
+          properties:
+            members:
+              type: array
+              items: { $ref: '#/components/schemas/MemberSummary' }
+    GroupInvite:
+      type: object
+      required: [id, groupId, inviteCode]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        inviteCode: { type: string }
+        expiresAt: { type: [string, 'null'], format: date-time }
+    CreatedGroup:
+      type: object
+      required: [group, invite]
+      properties:
+        group: { $ref: '#/components/schemas/GroupDetail' }
+        invite: { $ref: '#/components/schemas/GroupInvite' }
+    GroupMembership:
+      type: object
+      required: [groupId, userId, role, joinedAt]
+      properties:
+        groupId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        role: { type: string, enum: [owner, member] }
+        joinedAt: { type: string, format: date-time }
     TodoVisibility:
       type: string
       enum: [hidden, titleOnly, public]
+    CalendarEventWrite:
+      type: object
+      required: [title, startsAt, endsAt, blocksAvailability]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        details: { type: [string, 'null'], maxLength: 4000 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        blocksAvailability: { type: boolean }
+    CalendarEvent:
+      allOf:
+        - { $ref: '#/components/schemas/CalendarEventWrite' }
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    CalendarItem:
+      type: object
+      required: [id, sourceType, sourceId, title, startsAt, endsAt, blocksAvailability]
+      properties:
+        id: { type: string, format: uuid }
+        sourceType: { type: string, enum: [event, confirmed_plan] }
+        sourceId: { type: string, format: uuid }
+        groupId: { type: [string, 'null'], format: uuid }
+        title: { type: string }
+        details: { type: [string, 'null'] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        blocksAvailability: { type: boolean }
+    CalendarItemsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CalendarItem' }
+    TodoItem:
+      type: object
+      required: [id, title, dueDate, isCompleted, visibility, isOwner]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        dueDate: { type: [string, 'null'], format: date }
+        isCompleted: { type: [boolean, 'null'], description: Null for shared titleOnly tasks }
+        visibility: { $ref: '#/components/schemas/TodoVisibility' }
+        isOwner: { type: boolean }
+    TodoPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TodoItem' }
+        nextCursor: { type: [string, 'null'] }
+    WeeklyBlockInput:
+      type: object
+      required: [weekday, startsAtMinute, endsAtMinute]
+      properties:
+        weekday: { type: integer, minimum: 1, maximum: 7, description: ISO weekday (Monday=1, Sunday=7) }
+        startsAtMinute: { type: integer, minimum: 0, maximum: 1439 }
+        endsAtMinute: { type: integer, minimum: 1, maximum: 1440 }
+    WeeklyBlock:
+      allOf:
+        - { $ref: '#/components/schemas/WeeklyBlockInput' }
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    WeeklyBlocksResponse:
+      type: object
+      required: [timeZone, blocks]
+      properties:
+        timeZone: { type: string }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/WeeklyBlock' }
+    CandidateSlot:
+      type: object
+      required: [startsAt, endsAt, availableCount, totalMembers]
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        availableCount: { type: integer, minimum: 0 }
+        totalMembers: { type: integer, minimum: 1 }
+    CandidateResponse:
+      type: object
+      required: [slots, participantCount]
+      properties:
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/CandidateSlot' }
+        participantCount: { type: integer, minimum: 1 }
+    PlanSlotInput:
+      type: object
+      required: [startsAt, endsAt]
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    PlanSlotResult:
+      allOf:
+        - { $ref: '#/components/schemas/PlanSlotInput' }
+        - type: object
+          required: [id, voteCount]
+          properties:
+            id: { type: string, format: uuid }
+            voteCount: { type: integer, minimum: 0 }
+    PlanDetail:
+      type: object
+      required: [id, groupId, createdBy, title, durationMinutes, searchFrom, searchUntil, status, slots, participantCount, responseCount, currentUserIsParticipant, currentUserIsCreator, currentUserHasResponded, currentUserAvailableSlotIds, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        createdBy: { type: string, format: uuid }
+        title: { type: string }
+        durationMinutes: { type: integer }
+        searchFrom: { type: string, format: date }
+        searchUntil: { type: string, format: date }
+        status: { type: string, enum: [draft, voting, confirmed, cancelled] }
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/PlanSlotResult' }
+        participantCount: { type: integer }
+        responseCount: { type: integer }
+        currentUserIsParticipant: { type: boolean }
+        currentUserIsCreator: { type: boolean }
+        currentUserHasResponded: { type: boolean }
+        currentUserAvailableSlotIds:
+          type: array
+          description: Current caller's own choices only. Other members' choices remain private.
+          items: { type: string, format: uuid }
+        confirmedSlotId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+    PlanSummary:
+      type: object
+      required: [id, groupId, createdBy, title, durationMinutes, status, slotCount, participantCount, responseCount, currentUserIsParticipant, currentUserHasResponded, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        createdBy: { type: string, format: uuid }
+        title: { type: string }
+        durationMinutes: { type: integer }
+        status: { type: string, enum: [draft, voting, confirmed, cancelled] }
+        slotCount: { type: integer }
+        participantCount: { type: integer }
+        responseCount: { type: integer }
+        currentUserIsParticipant: { type: boolean }
+        currentUserHasResponded: { type: boolean }
+        confirmedSlotId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+    PlanPage:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/PlanSummary' }
+        nextCursor: { type: [string, 'null'] }
     Problem:
       type: object
       required: [type, title, status]

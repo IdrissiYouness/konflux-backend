@@ -31,7 +31,7 @@ Create a Clerk application and enable the sign-in methods you want to test. No C
 3. Leave `CLERK_AUDIENCE` empty for the default Clerk session token. Only set it if you later configure a matching `aud` claim in Clerk.
 4. Restart with `docker compose up --build`.
 
-Do not paste or commit Clerk secret keys, session tokens, or private signing keys. The API exposes `/api/v1/me`, group/invite, weekly availability, and plan lifecycle endpoints; all except health and documentation require `Authorization: Bearer <Clerk session token>`.
+Do not paste or commit Clerk secret keys, session tokens, or private signing keys. The API exposes profile, group/invite, availability, plan, calendar, and to-do endpoints; all except health and documentation require `Authorization: Bearer <Clerk session token>`.
 
 ## Availability and plans
 
@@ -40,8 +40,15 @@ Do not paste or commit Clerk secret keys, session tokens, or private signing key
 - `POST/GET /api/v1/groups/{groupId}/plans` creates and lists group plans. Creation snapshots current memberships and records the creator as available for every proposed slot. Listing is bounded and cursor-paginated.
 - `GET /api/v1/plans/{planId}` returns vote totals and response progress, plus only the signed-in member's own selected slots.
 - `PUT /api/v1/plans/{planId}/responses/me` replaces the current member's response. An empty list records that none of the offered slots works.
-- `POST /api/v1/plans/{planId}/confirmation` lets the creator confirm a slot with at least one vote. Confirmation updates the plan state once. Calendar read integration is in the next backend milestone.
+- `POST /api/v1/plans/{planId}/confirmation` lets the creator confirm a slot with at least one vote. Confirmation updates the plan state once.
+
+## Calendar and to-dos
+
+- `GET /api/v1/calendar-items?from=&to=` returns caller-owned calendar events and confirmed slots from groups the caller belongs to. It reads confirmed plans directly and does not create duplicate event rows.
+- `POST /api/v1/calendar-events` creates a personal event. `PATCH /api/v1/calendar-events/{eventId}` updates one, and `DELETE` removes one. Writes are owner-only and all intervals require `endsAt > startsAt`.
+- `GET /api/v1/todos?status=&cursor=&limit=` returns the caller's tasks and visibility-permitted tasks from their groups. `titleOnly` shares title only; `public` shares title, due date, and completion; `hidden` stays with the owner. Shared titles never expose completion through filtering.
+- `POST /api/v1/todos` creates an independent task with an optional due date. `PATCH /api/v1/todos/{todoId}` updates the full task state (send `dueDate: null` to clear it), and `DELETE` removes it. Writes are owner-only and to-dos do not block plan availability.
 
 Set a member's `timeZone` with the weekly blocks request, for example `Africa/Casablanca`. Weekday numbers use ISO order: Monday `1` through Sunday `7`. Weekly blocks for one day must not overlap.
 
-The integration test `PlanLifecycleIntegrationTest` covers event and weekly conflicts, hidden-member handling, participant snapshots, voting, and creator confirmation. CI runs it against PostgreSQL 18.
+Integration tests cover availability/plan lifecycle, calendar event ownership, confirmed-plan calendar reads, to-do visibility redaction, and cursor paging. Run them against PostgreSQL 18 with `docker compose --profile test run --build --rm test`.
